@@ -1,0 +1,329 @@
+// Database schema. Money columns use Decimal(10,2) to avoid float rounding errors.
+// The "price <= max" database CHECK cannot be written in Prisma, so it is added by
+// `npm run db:add-checks` (see scripts/add-price-checks.mjs), using config/business.ts.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  BUYER
+  VENDOR
+  ADMIN
+}
+
+enum VendorStatus {
+  ACTIVE
+  BLACKLISTED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  AI_CHECKING
+  MANUAL_REVIEW
+  ON_HOLD
+  APPROVED
+  LIVE
+}
+
+enum DealStatus {
+  DRAFT
+  LIVE
+  PAUSED
+  REMOVED
+}
+
+enum DealEditStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+enum OrderStatus {
+  PAID
+  REFUNDED
+  CHARGEBACK
+}
+
+enum PayoutStatus {
+  HELD
+  RELEASED
+  FORFEITED
+  DEDUCTED
+}
+
+model User {
+  id               String   @id @default(cuid())
+  email            String   @unique
+  name             String?
+  role             Role     @default(BUYER)
+  affiliateCode    String   @unique @default(cuid())
+  referredByUserId String?
+  isBlacklisted    Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  referredBy       User?    @relation("Referrals", fields: [referredByUserId], references: [id])
+  referrals        User[]   @relation("Referrals")
+  vendor           Vendor?
+  orders           Order[]  @relation("BuyerOrders")
+  affiliateOrders  Order[]  @relation("AffiliateOrders")
+  creditTopups     CreditTopup[]
+  reviews          Review[]
+  affiliateEarnings AffiliateEarning[]
+  affiliateClicks  AffiliateClick[]
+}
+
+// One visit through an affiliate link (?ref=CODE). Used for the "clicks" number.
+model AffiliateClick {
+  id              String   @id @default(cuid())
+  affiliateUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  affiliate User @relation(fields: [affiliateUserId], references: [id])
+
+  @@index([affiliateUserId])
+}
+
+model LoginCode {
+  id        String   @id @default(cuid())
+  email     String
+  codeHash  String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  attempts  Int      @default(0) // wrong guesses so far (stops brute-forcing 6 digits)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([email])
+}
+
+model Vendor {
+  id                    String       @id @default(cuid())
+  userId                String       @unique
+  companyName           String
+  website               String
+  country               String
+  payoutAccountId       String? // Stripe Connect account id
+  status                VendorStatus @default(ACTIVE)
+  previousLaunchesCount Int          @default(0)
+  notes                 String? // admin only
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id])
+  applications Application[]
+  deals        Deal[]
+  payouts      Payout[]
+  dealEdits    DealEdit[]
+}
+
+model Application {
+  id               String            @id @default(cuid())
+  vendorId         String
+  productName      String
+  productUrl       String
+  category         String
+  isMobileApp      Boolean           @default(false)
+  appStoreUrl      String?
+  playStoreUrl     String?
+  appSalesCount    Int?
+  description      String
+  pricing          String
+  codesOrIntegration String
+  demoLogin        String?
+  status           ApplicationStatus @default(SUBMITTED)
+  aiScore          Int? // 0-100, internal only
+  aiReport         Json? // internal only, never shown to vendors
+  domainAgeDays    Int?
+  submittedAt      DateTime          @default(now())
+  reviewedAt       DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+  deal   Deal?
+
+  @@index([status, submittedAt])
+}
+
+model Deal {
+  id                String     @id @default(cuid())
+  applicationId     String     @unique
+  vendorId          String
+  title             String
+  slug              String     @unique
+  category          String
+  isMobileApp       Boolean    @default(false) // mobile deals must cost exactly the mobile price (DB CHECK)
+  price             Decimal    @db.Decimal(10, 2) // capped by DB CHECK
+  originalPrice     Decimal    @db.Decimal(10, 2)
+  features          String[]
+  images            String[]
+  status            DealStatus @default(DRAFT)
+  liveAt            DateTime?
+  monitorUntil      DateTime?
+  exclusiveUntil    DateTime?
+  includesAiCredits Boolean    @default(false)
+  creditsIncluded   Int?
+  topupCredits      Int? // one extra-credits pack buyers can buy (AI deals). Both topup fields set, or both empty.
+  topupPrice        Decimal?   @db.Decimal(10, 2) // capped by DB CHECK
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  application  Application   @relation(fields: [applicationId], references: [id])
+  vendor       Vendor        @relation(fields: [vendorId], references: [id])
+  licenseCodes LicenseCode[]
+  orders       Order[]
+  creditTopups CreditTopup[]
+  reviews      Review[]
+  edits        DealEdit[]
+
+  @@index([status, category])
+}
+
+// A vendor's proposed change to a deal's text. The live deal only changes when an admin approves.
+model DealEdit {
+  id         String         @id @default(cuid())
+  dealId     String
+  vendorId   String
+  title      String
+  features   String[]
+  status     DealEditStatus @default(PENDING)
+  adminNote  String?
+  reviewedAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  deal   Deal   @relation(fields: [dealId], references: [id])
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+
+  @@index([dealId, status])
+}
+
+model LicenseCode {
+  id                String   @id @default(cuid())
+  dealId            String
+  code              String
+  assignedToOrderId String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  deal  Deal   @relation(fields: [dealId], references: [id])
+  order Order? @relation(fields: [assignedToOrderId], references: [id])
+
+  @@unique([dealId, code])
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  buyerId         String
+  dealId          String
+  quantity        Int         @default(1)
+  amountPaid      Decimal     @db.Decimal(10, 2)
+  couponId        String?
+  affiliateUserId String?
+  stripePaymentId String?     @unique
+  status          OrderStatus @default(PAID)
+  refundableUntil DateTime
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  buyer             User               @relation("BuyerOrders", fields: [buyerId], references: [id])
+  affiliate         User?              @relation("AffiliateOrders", fields: [affiliateUserId], references: [id])
+  deal              Deal               @relation(fields: [dealId], references: [id])
+  coupon            Coupon?            @relation(fields: [couponId], references: [id])
+  licenseCodes      LicenseCode[]
+  payouts           Payout[]
+  affiliateEarnings AffiliateEarning[]
+  creditTopup       CreditTopup?
+}
+
+model CreditTopup {
+  id              String   @id @default(cuid())
+  buyerId         String
+  dealId          String
+  amount          Decimal  @db.Decimal(10, 2)
+  credits         Int
+  stripePaymentId String?  @unique
+  orderId         String?  @unique // the Order that carries the money split, payouts and refunds
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  buyer User   @relation(fields: [buyerId], references: [id])
+  deal  Deal   @relation(fields: [dealId], references: [id])
+  order Order? @relation(fields: [orderId], references: [id])
+}
+
+model Payout {
+  id        String       @id @default(cuid())
+  vendorId  String
+  orderId   String
+  amount    Decimal      @db.Decimal(10, 2)
+  dueDate   DateTime
+  status    PayoutStatus @default(HELD)
+  reason    String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+  order  Order  @relation(fields: [orderId], references: [id])
+
+  @@index([status, dueDate])
+}
+
+model AffiliateEarning {
+  id              String   @id @default(cuid())
+  affiliateUserId String
+  orderId         String
+  amount          Decimal  @db.Decimal(10, 2)
+  status          String   @default("PENDING")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  affiliate User  @relation(fields: [affiliateUserId], references: [id])
+  order     Order @relation(fields: [orderId], references: [id])
+}
+
+model Coupon {
+  id         String    @id @default(cuid())
+  code       String    @unique
+  percentOff Int
+  expiresAt  DateTime?
+  maxUses    Int?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  orders Order[]
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  dealId    String
+  buyerId   String
+  rating    Int
+  text      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  deal  Deal @relation(fields: [dealId], references: [id])
+  buyer User @relation(fields: [buyerId], references: [id])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  action    String
+  entity    String
+  entityId  String
+  data      Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([entity, entityId])
+}
