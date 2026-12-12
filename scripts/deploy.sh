@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# LEGACY EC2 PATH: only for the old single-server setup. The current deploy target is AWS Amplify, see docs/AMPLIFY_DEPLOY.md.
 # Update the running site to the latest code. Run on the server, in the project folder:  ./scripts/deploy.sh
 # It installs packages, applies new database migrations, builds, and reloads the app with no downtime.
 set -euo pipefail

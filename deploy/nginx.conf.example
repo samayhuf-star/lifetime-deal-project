@@ -1,3 +1,4 @@
+# LEGACY EC2 PATH: only for the old single-server setup. The current deploy target is AWS Amplify, see docs/AMPLIFY_DEPLOY.md.
 # Nginx site for the app. Copy to /etc/nginx/sites-available/lifetime-deals, replace
 # YOUR_DOMAIN, then:  sudo ln -s /etc/nginx/sites-available/lifetime-deals /etc/nginx/sites-enabled/
 # Run `sudo certbot --nginx -d YOUR_DOMAIN` afterwards: it adds the HTTPS part for you.
