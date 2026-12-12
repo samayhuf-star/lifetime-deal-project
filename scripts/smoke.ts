@@ -150,13 +150,24 @@ async function main() {
     const buyer2 = await db.user.findUnique({ where: { email: "buyer2@example.com" } });
     if (buyer2) {
       const before = await db.affiliateClick.count({ where: { affiliateUserId: buyer2.id } });
-      await http(`/?ref=${buyer2.affiliateCode}`);
-      let after = before;
-      for (let i = 0; i < 30 && after === before; i++) {
-        await sleep(100);
-        after = await db.affiliateClick.count({ where: { affiliateUserId: buyer2.id } });
-      }
-      check("Visiting /?ref=CODE records one click", after === before + 1, `before ${before}, after ${after}`);
+      // The click is counted by the browser beacon: the middleware only leaves a "ref_click" note
+      // for a NEW code. We play the beacon's part by hand (smoke has no browser).
+      const first = await http(`/?ref=${buyer2.affiliateCode}`);
+      const noted = first.cookies.some((c) => c.startsWith(`ref_click=${buyer2.affiliateCode}`));
+      check("Visiting /?ref=CODE leaves a click note for the beacon", noted, first.cookies.join(" | "));
+      const repeat = await http(`/?ref=${buyer2.affiliateCode}`, { cookie: `ref=${buyer2.affiliateCode}` });
+      check("Same code again leaves no click note (not counted twice)", !repeat.cookies.some((c) => c.startsWith("ref_click=")));
+      await http("/api/affiliate/click", { method: "POST", body: { code: buyer2.affiliateCode } });
+      const after = await db.affiliateClick.count({ where: { affiliateUserId: buyer2.id } });
+      check("The beacon request records one click", after === before + 1, `before ${before}, after ${after}`);
+    }
+
+    // ---------- Job routes ----------
+    for (const path of ["/api/jobs/daily", "/api/jobs/ai-check"]) {
+      const none = await http(path, { method: "POST", body: {} });
+      // 503 when JOB_SECRET is not set on the server, otherwise 401 without the secret.
+      check(`POST ${path} without the secret is refused`, none.status === (process.env.JOB_SECRET ? 401 : 503), `status ${none.status}`);
+      check(`GET ${path} is not allowed`, (await http(path)).status === 405);
     }
 
     // ---------- Vendor ----------

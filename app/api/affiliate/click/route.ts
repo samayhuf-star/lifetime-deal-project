@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 
 /**
  * POST /api/affiliate/click  { code }
- * Records one visit through an affiliate link. Called by the middleware when a visitor
+ * Records one visit through an affiliate link. Called once by components/AffiliateClickBeacon.tsx (in the visitor's browser) when a visitor
  * arrives with a NEW ?ref= code (a repeat visit with the same cookie is not counted again).
  * Unknown codes are ignored. Always answers ok, so it reveals nothing about which codes exist.
  */
