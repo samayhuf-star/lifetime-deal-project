@@ -16,7 +16,9 @@ Then:
 1. Commit the new `package-lock.json`.
 2. In `package.json`, replace `"@aws-amplifygen3/db-js": "latest"` with the exact version that was installed (see `node_modules/@aws-amplifygen3/db-js/package.json`).
 3. Change `deploy.install` in `amplify.jsonc` back to `"npm ci"`.
-4. Run `npm run typecheck`, `npm test` and `npm run build`. None of these has been run on the Amplify changes (no package registry access when they were written), so expect to fix small things.
+4. Run `npm run typecheck`, `npm test` and `npm run build`. None of these has been run on the Amplify changes (no package registry access when they were written), so expect to fix small things. Hold the launch until this and the scheduler (section 8) are done: until then payouts and queued AI checks do not run.
+
+The price CHECK constraints are created by `migrations/`. `npm run db:add-checks` (`scripts/add-price-checks.mjs`) is only for the old Prisma-migrate databases. Do not run it on an Amplify database (it fails on duplicate constraint names).
 
 ## 1. Check your AWS credentials
 
@@ -156,7 +158,7 @@ Amplify has no built-in scheduler, and this app needs two recurring jobs. Both a
 | Daily | `POST /api/jobs/daily` | once a day | Releases due vendor payouts, marks affiliate earnings payable, sends the monitoring report |
 
 Rules for the caller:
-- The daily route handles a limited number of payouts per call. Its JSON answer has `morePayouts`. While it is `true`, call again with `POST /api/jobs/daily?steps=payouts` until it is `false`. The first call (all steps) sends the monitoring email once, and the repeat calls do not.
+- The daily route handles a limited number of payouts per call. Its JSON answer has `morePayouts`. While it is `true`, call again with `POST /api/jobs/daily?steps=payouts` until it is `false` (stop after about 50 calls as a safety cap). A payout whose transfer fails is marked and not retried for `PAYOUT_RETRY_AFTER_MINUTES` (6 h), so failures never block the payouts behind them, and a dry run always returns `false`. The first call (all steps) sends the monitoring email once, and the repeat calls do not.
 - `?dry=1` shows what would happen without doing it.
 - Calls are safe to repeat. Retry on a timeout or 5xx.
 
@@ -201,7 +203,7 @@ Pricing was **not** verified and no numbers are given. Check each service's pric
 
 | Limit | Where | Design |
 |---|---|---|
-| About 25 s per response | Server routes | Job routes stop starting new work after `JOBS.TIME_BUDGET_MS` (18 s) and take a bounded batch (`PAYOUTS_PER_CALL`, `AI_CHECKS_PER_CALL` in `config/business.ts`). The caller repeats while `morePayouts` is true. One slow AI check can still overrun, and the stuck-check recovery requeues it after `AI_STUCK_MINUTES`. |
+| About 25 s per response | Server routes | Job routes stop starting new work after `JOBS.TIME_BUDGET_MS` (12 s; a payout transaction is capped at 10 s inside a call) and take a bounded batch (`PAYOUTS_PER_CALL`, `AI_CHECKS_PER_CALL` in `config/business.ts`). The caller repeats while `morePayouts` is true. One slow AI check can still overrun, and the stuck-check recovery requeues it after `AI_STUCK_MINUTES`. |
 | About 10 s | Middleware | Middleware only sets cookies. It no longer calls `fetch`, and there is no `waitUntil`. |
 | About 6 MB request body | Server routes | Uploads must stay under it. Large files need a pre-signed upload to S3, which this app does not do yet. Check the vendor upload routes before launch. |
 | No background work after the response | Server routes | Applications are saved as `SUBMITTED` and the ai-check job picks them up. The submit-time check is best effort only. |
