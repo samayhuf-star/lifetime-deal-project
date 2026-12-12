@@ -59,8 +59,10 @@ export async function POST(req: Request) {
     });
   });
 
-  // Start the AI checks in the background. The vendor gets their answer right away.
-  // (The server runs under PM2, so it stays alive. If it restarts mid-check, run `npm run ai-check -- --stuck`.)
+  // The application is saved with status SUBMITTED, and SUBMITTED is the queue: the scheduled job
+  // POST /api/jobs/ai-check picks it up, so nothing is lost if this is skipped.
+  // We also try to start the check now, best effort. On serverless hosting this may be cut off
+  // when the response is sent; a half-done check is put back in the queue by the job.
   void runAiChecks(application.id).catch((err) => console.error("AI checks failed to start", err));
 
   return NextResponse.json({ id: application.id });

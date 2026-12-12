@@ -35,6 +35,7 @@ export const BUSINESS = {
   },
   // Checkout (Phase 4)
   AFFILIATE_COOKIE_DAYS: 30,
+  AFFILIATE_CLICK_NOTE_SECONDS: 60, // how long the "count this click" note lives (the browser sends it right away)
   MIN_CARD_CHARGE: 0.5, // Stripe's own minimum card payment (USD), not a business choice
   // Login (Phase 2)
   LOGIN_CODE_EXPIRY_MINUTES: 10,
@@ -48,4 +49,18 @@ export const BUSINESS = {
     { percent: 25, afterDays: 60 },
     { percent: 25, afterDays: 180 }, // final 25% = reserve, held 6 months
   ],
+  // Scheduled jobs (called over HTTP by an external scheduler, see docs/AMPLIFY_DEPLOY.md).
+  // Serverless requests are cut off after about 25 s, so each call does a bounded amount of work
+  // and tells the caller if more is left. The scheduler calls again until nothing is left.
+  JOBS: {
+    TIME_BUDGET_MS: 18000, // stop starting new work after this long inside one call
+    PAYOUTS_PER_CALL: 20, // payouts released per HTTP call (each is a Stripe transfer + DB transaction)
+    PAYOUTS_PER_SCRIPT_RUN: 500, // payouts released per `npm run daily` (no time limit there)
+    AI_CHECKS_PER_CALL: 2, // applications checked per HTTP call (each check fetches the vendor's site + Bedrock)
+    AI_QUEUE_WAIT_MINUTES: 1, // a SUBMITTED application waits this long before the queue job picks it up
+    AI_STUCK_MINUTES: 10, // AI_CHECKING for longer than this means the check died: back to SUBMITTED
+  },
+  // Database connection (Amplify): the sign-in token behind the connection expires within an hour,
+  // so the Prisma client is rebuilt this often.
+  DB_CLIENT_MAX_AGE_MINUTES: 10,
 };
