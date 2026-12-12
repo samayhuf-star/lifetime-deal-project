@@ -1,6 +1,14 @@
 import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
 
-const ses = new SESClient({ region: process.env.AWS_REGION });
+// Optional explicit keys for an SES-only IAM user (stored as Amplify secrets). On Amplify the server role is
+// limited to its integrations, so there is no SES access without these or a "custom" integration.
+// When they are not set, the normal AWS credential chain is used (IAM role on EC2, or env keys locally).
+const sesKeyId = process.env.SES_ACCESS_KEY_ID;
+const sesSecret = process.env.SES_SECRET_ACCESS_KEY;
+const ses = new SESClient({
+  region: process.env.SES_REGION ?? process.env.AWS_REGION,
+  ...(sesKeyId && sesSecret ? { credentials: { accessKeyId: sesKeyId, secretAccessKey: sesSecret } } : {}),
+});
 
 /**
  * Sends a plain email through Amazon SES.
@@ -9,7 +17,7 @@ const ses = new SESClient({ region: process.env.AWS_REGION });
 export async function sendEmail(to: string, subject: string, text: string): Promise<void> {
   // EMAIL_MODE=console prints emails instead of sending (for local testing and the smoke test). Never set it in production.
   const devWithoutAws =
-    process.env.EMAIL_MODE === "console" || (process.env.NODE_ENV !== "production" && !process.env.AWS_ACCESS_KEY_ID);
+    process.env.EMAIL_MODE === "console" || (process.env.NODE_ENV !== "production" && !process.env.AWS_ACCESS_KEY_ID && !sesKeyId);
   if (devWithoutAws) {
     console.log(`\n--- DEV EMAIL (not sent) ---\nTo: ${to}\nSubject: ${subject}\n\n${text}\n----------------------------\n`);
     return;

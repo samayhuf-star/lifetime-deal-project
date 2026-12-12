@@ -1,3 +1,5 @@
+> **LEGACY EC2 PATH: only for the old single-server setup. The current deploy target is AWS Amplify, see docs/AMPLIFY_DEPLOY.md.**
+
 # Deploying to one EC2 server (Ubuntu 22.04 or 24.04)
 
 Everything runs on one EC2 instance: Next.js app (PM2), PostgreSQL, Nginx with a free Let's Encrypt

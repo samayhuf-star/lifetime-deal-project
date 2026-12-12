@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# LEGACY EC2 PATH: only for the old single-server setup. The current deploy target is AWS Amplify, see docs/AMPLIFY_DEPLOY.md.
 # Daily Postgres backup to S3. Run from cron (see DEPLOY.md).
 # Needs: pg_dump, gzip, the AWS CLI, and an EC2 role (or keys) allowed to write to the bucket.
 # Reads DATABASE_URL and BACKUP_BUCKET from the .env file next to this project.

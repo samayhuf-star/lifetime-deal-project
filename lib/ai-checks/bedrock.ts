@@ -63,11 +63,13 @@ export async function reviewWithBedrock(input: {
   pricing: string;
   websiteText: string;
 }): Promise<AiReviewResult> {
-  const modelId = process.env.BEDROCK_MODEL_ID;
-  if (!modelId) return { ok: false, error: "BEDROCK_MODEL_ID is not set" };
+  // On Amplify the Bedrock integration sets BEDROCK_REGION (and BEDROCK_MODEL_ID when pinned with --arn).
+  // Without a pinned model, set AI_MODEL_ID yourself.
+  const modelId = process.env.BEDROCK_MODEL_ID ?? process.env.AI_MODEL_ID;
+  if (!modelId) return { ok: false, error: "BEDROCK_MODEL_ID or AI_MODEL_ID is not set" };
 
   try {
-    const client = new BedrockRuntimeClient({ region: process.env.AWS_REGION });
+    const client = new BedrockRuntimeClient({ region: process.env.BEDROCK_REGION ?? process.env.AWS_REGION });
     const res = await client.send(
       new ConverseCommand({
         modelId,

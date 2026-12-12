@@ -35,6 +35,7 @@ export const BUSINESS = {
   },
   // Checkout (Phase 4)
   AFFILIATE_COOKIE_DAYS: 30,
+  AFFILIATE_CLICK_NOTE_SECONDS: 60, // how long the "count this click" note lives (the browser sends it right away)
   MIN_CARD_CHARGE: 0.5, // Stripe's own minimum card payment (USD), not a business choice
   // Login (Phase 2)
   LOGIN_CODE_EXPIRY_MINUTES: 10,
@@ -48,4 +49,21 @@ export const BUSINESS = {
     { percent: 25, afterDays: 60 },
     { percent: 25, afterDays: 180 }, // final 25% = reserve, held 6 months
   ],
+  // Scheduled jobs (called over HTTP by an external scheduler, see docs/AMPLIFY_DEPLOY.md).
+  // Serverless requests are cut off after about 25 s, so each call does a bounded amount of work
+  // and tells the caller if more is left. The scheduler calls again until nothing is left.
+  JOBS: {
+    TIME_BUDGET_MS: 12000, // stop starting new work after this long inside one call (leaves room for the last item to finish before the ~25 s cutoff)
+    PAYOUT_TX_TIMEOUT_MS_BOUNDED: 10000, // transaction timeout for one payout inside an HTTP call (12 s + 10 s stays under 25 s)
+    PAYOUT_TX_TIMEOUT_MS: 30000, // transaction timeout for one payout in `npm run daily` (no request cutoff)
+    PAYOUT_RETRY_AFTER_MINUTES: 360, // a payout whose transfer failed is not retried before this many minutes pass, so it cannot block those behind it
+    PAYOUTS_PER_CALL: 20, // payouts released per HTTP call (each is a Stripe transfer + DB transaction)
+    PAYOUTS_PER_SCRIPT_RUN: 500, // payouts released per `npm run daily` (no time limit there)
+    AI_CHECKS_PER_CALL: 2, // applications checked per HTTP call (each check fetches the vendor's site + Bedrock)
+    AI_QUEUE_WAIT_MINUTES: 1, // a SUBMITTED application waits this long before the queue job picks it up
+    AI_STUCK_MINUTES: 10, // AI_CHECKING for longer than this means the check died: back to SUBMITTED
+  },
+  // Database connection (Amplify): the sign-in token behind the connection expires within an hour,
+  // so the Prisma client is rebuilt this often.
+  DB_CLIENT_MAX_AGE_MINUTES: 10,
 };

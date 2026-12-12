@@ -3,27 +3,15 @@
 //   npm run ai-check -- --stuck           run for applications left unchecked (e.g. the server restarted mid-check)
 import { runAiChecks } from "@/lib/ai-checks/run";
 import { db } from "@/lib/db";
-
-const MINUTE = 60 * 1000;
+import { processAiQueue } from "@/lib/jobs/ai-queue";
 
 async function main() {
   const arg = process.argv[2];
 
   if (arg === "--stuck") {
-    // Checks that started more than 10 minutes ago and never finished: put back in the queue.
-    await db.application.updateMany({
-      where: { status: "AI_CHECKING", updatedAt: { lt: new Date(Date.now() - 10 * MINUTE) } },
-      data: { status: "SUBMITTED" },
-    });
-    const waiting = await db.application.findMany({
-      where: { status: "SUBMITTED", submittedAt: { lt: new Date(Date.now() - 1 * MINUTE) } },
-      select: { id: true },
-    });
-    for (const a of waiting) {
-      console.log("Checking", a.id);
-      await runAiChecks(a.id);
-    }
-    console.log(`Done: ${waiting.length} application(s).`);
+    // Same logic as POST /api/jobs/ai-check, but with no limit and no time budget.
+    const r = await processAiQueue({});
+    console.log(`Done: ${r.checked} application(s) checked, ${r.requeued} stuck one(s) re-queued.`);
     return;
   }
 

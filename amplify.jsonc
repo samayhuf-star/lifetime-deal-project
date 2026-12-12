@@ -1,0 +1,14 @@
+{
+  // AWS Amplify Gen 3 app config. No secrets or env vars here: use `aws amplifygen3 var set`.
+  "name": "lifetime-deals",
+  "deploy": {
+    // No package-lock.json is committed yet, so `npm ci` would fail. Switch back to "npm ci" once it is
+    // committed (see docs/AMPLIFY_DEPLOY.md, section "Lockfile").
+    "install": "npm install",
+    // The Next.js adapter runs `next build` (package.json "build") itself.
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  // Turns on the managed Postgres database. SQL files in migrations/ run before each build.
+  "backend": {}
+}
