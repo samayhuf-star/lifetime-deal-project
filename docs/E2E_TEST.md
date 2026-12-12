@@ -31,7 +31,7 @@ Log in as `buyer1`. Open `/deals/mailpilot`. Quantity **2**, coupon **TEST20**, 
 ## 3. Affiliate (Phase 4 and 9)
 - [ ] In a private window open `http://localhost:3000/?ref=CODE` where CODE is `buyer2`'s `affiliateCode` (Prisma Studio → User). Log in as **buyer1** there and buy MailPilot ×1 (no coupon).
 - [ ] **AffiliateEarning**: amount **2.00** (10% of 19.99, rounded), status PENDING. **Payout** rows are still 3.50, 3.50, 3.50, 3.49 (affiliate comes out of the marketplace share).
-- [ ] Log in as **buyer2**, open `/affiliate`: link shown, **Clicks = 1**, Sales 1, Pending $2.00. Visiting the link again in the same window does not add a click.
+- [ ] Log in as **buyer2**, open `/affiliate`: link shown, **Clicks = 1**, Sales 1, Pending $2.00. Clicks are counted by the browser (`AffiliateClickBeacon` posts to `/api/affiliate/click` after the page loads, so JavaScript must be on). Visiting the link again in the same window does not add a click.
 - [ ] Buying with your own link creates no earning.
 
 ## 4. Phase 7: refund
@@ -71,6 +71,7 @@ Log in as `vendor@example.com`.
 - [ ] Top-ups are refundable like purchases (Request refund → admin approves → payouts DEDUCTED).
 
 ## 9. Phase 9: payout job
+- [ ] On Amplify the same jobs run through `POST /api/jobs/daily` (see `docs/AMPLIFY_DEPLOY.md`, section 8). Without the secret it must answer 401, and 503 if `JOB_SECRET` is unset. Locally the scripts below do the same work.
 - [ ] `npm run daily -- --dry`: prints how many payouts are due. For the seeded demo sale you should see "skipped 1 (vendor has no payout account)".
 - [ ] As the vendor: `/vendor` → **Set up payouts** → Stripe's test onboarding page (use Stripe's "use test data" / skip options) → back on `/vendor` with a message. `Vendor.payoutAccountId` is now set.
 - [ ] Make sure your Stripe test balance has money: buy something once with `4000 0000 0000 0077`.

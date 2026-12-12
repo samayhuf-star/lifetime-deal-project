@@ -1,6 +1,6 @@
 # Run it on a Mac or a fresh Ubuntu machine (local testing)
 
-For the production server see `DEPLOY.md`. This file is for testing on your own machine or a test EC2 box.
+The current deploy target is AWS Amplify: see `docs/AMPLIFY_DEPLOY.md`. The old single-server guide is `DEPLOY.md` (legacy). This file is for testing on your own machine or a test EC2 box.
 
 ## 1. Install the tools
 
@@ -100,11 +100,23 @@ It prints `Ready! Your webhook signing secret is whsec_...`. Put that in `.env` 
 ```bash
 npm run smoke
 ```
-It starts its own copy of the app on port 3100, logs in as admin, vendor and buyer, and checks pages, redirects, API errors, the login rate limit, affiliate click counting, the daily job (dry run) and the database price cap. It prints `PASS` / `FAIL` per check and exits with code 1 if anything fails. It sends no real email and makes no payments.
+It starts its own copy of the app on port 3100, logs in as admin, vendor and buyer, and checks pages, redirects, API errors, the login rate limit, affiliate click counting (the browser beacon, not middleware), the daily job (dry run) and the database price cap. It prints `PASS` / `FAIL` per check and exits with code 1 if anything fails. It sends no real email and makes no payments.
 
-## 7. Daily job by hand
+## 7. Daily job and AI check by hand
+
+Locally there is no scheduler and no PM2. Run the jobs yourself (they use `DATABASE_URL`):
 
 ```bash
 npm run daily -- --dry    # shows what would happen
 npm run daily             # does it
 ```
+
+The AI check queue works the same way:
+
+```bash
+npm run ai-check -- --stuck   # checks submitted applications and requeues stuck ones
+```
+
+On Amplify the same logic runs behind `POST /api/jobs/daily` and `POST /api/jobs/ai-check`, called by a scheduler with `Authorization: Bearer $JOB_SECRET` (set `JOB_SECRET` in `.env` to try them locally with curl). See `docs/AMPLIFY_DEPLOY.md`, section 8.
+
+Affiliate clicks are counted by the browser (a small component posts to `/api/affiliate/click`), not by middleware.
